@@ -854,7 +854,10 @@ public class SearchActivity extends BaseActivity {
         initCheckedSourcesForSearch();
         cancel();
         SourceProbeManager.get().cancelAll(this);
-        SourceProbeManager.get().pauseFor(this, true);
+        // Probe visible cards as soon as results start streaming in (do not wait
+        // for the whole multi-source search to finish) so the first dots turn
+        // green/red within a few seconds of starting the search.
+        SourceProbeManager.get().pauseFor(this, false);
         searchRunning = true;
         searchFinished = false;
         showLoading();

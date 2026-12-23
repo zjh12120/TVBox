@@ -118,7 +118,8 @@ public abstract class BaseSettingsFragment extends BaseLazyFragment {
         setTxt(tvApi, Hawk.get(HawkConfig.API_URL, ""));
         // Home Section
         tvHomeApi = findViewById(R.id.tvHomeApi);
-        setTxt(tvHomeApi, ApiConfig.get().getHomeSourceBean().getName());
+        SourceBean bindHomeSource = ApiConfig.get().getHomeSourceBean();
+        setTxt(tvHomeApi, bindHomeSource == null ? "" : bindHomeSource.getName());
         tvHomeShow = findViewById(R.id.tvHomeShow);
         setTxt(tvHomeShow, Hawk.get(HawkConfig.HOME_SHOW_SOURCE, false) ? "开启" : "关闭");
         tvHomeRec = findViewById(R.id.tvHomeRec);
@@ -152,7 +153,7 @@ public abstract class BaseSettingsFragment extends BaseLazyFragment {
         tvSearchView = findViewById(R.id.tvSearchView);
         setTxt(tvSearchView, getSearchView(Hawk.get(HawkConfig.SEARCH_VIEW, 0)));
         tvDns = findViewById(R.id.tvDns);
-        setTxt(tvDns, OkGoHelper.dnsHttpsList.get(Hawk.get(HawkConfig.DOH_URL, 0)));
+        setTxt(tvDns, getDohName());
         tvHomeDefaultShow = findViewById(R.id.tvHomeDefaultShow);
         setTxt(tvHomeDefaultShow, Hawk.get(HawkConfig.HOME_DEFAULT_SHOW, false) ? "开启" : "关闭");
 
@@ -453,6 +454,9 @@ public abstract class BaseSettingsFragment extends BaseLazyFragment {
         bgPlayTypes.add("关闭");
         bgPlayTypes.add("开启");
         bgPlayTypes.add("画中画");
+        if (defaultBgPlayTypePos == null || defaultBgPlayTypePos < 0 || defaultBgPlayTypePos >= bgPlayTypes.size()) {
+            defaultBgPlayTypePos = 0;
+        }
         setTxt(R.id.tvBackgroundPlayType, bgPlayTypes.get(defaultBgPlayTypePos));
         setClick(R.id.llBackgroundPlay, view -> {
             FastClickCheckUtil.check(view);
@@ -875,7 +879,8 @@ public abstract class BaseSettingsFragment extends BaseLazyFragment {
         setTxt(tvFastSearchText, Hawk.get(HawkConfig.FAST_SEARCH_MODE, false) ? "开启" : "关闭");
         setTxt(tvDebugOpen, Hawk.get(HawkConfig.DEBUG_OPEN, false) ? "开启" : "关闭");
         setTxt(tvApi, Hawk.get(HawkConfig.API_URL, ""));
-        setTxt(tvHomeApi, ApiConfig.get().getHomeSourceBean().getName());
+        SourceBean homeSource = ApiConfig.get().getHomeSourceBean();
+        setTxt(tvHomeApi, homeSource == null ? "" : homeSource.getName());
         setTxt(tvHomeShow, Hawk.get(HawkConfig.HOME_SHOW_SOURCE, false) ? "开启" : "关闭");
         setTxt(tvHomeRec, getHomeRecName(Hawk.get(HawkConfig.HOME_REC, 0)));
         setTxt(tvHomeNum, HistoryHelper.getHomeRecName(Hawk.get(HawkConfig.HOME_NUM, 0)));
@@ -891,7 +896,7 @@ public abstract class BaseSettingsFragment extends BaseLazyFragment {
         setTxt(tvRender, PlayerHelper.getRenderName(Hawk.get(HawkConfig.PLAY_RENDER, 0)));
         setTxt(tvParseWebView, Hawk.get(HawkConfig.PARSE_WEBVIEW, true) ? "系统自带" : "XWalkView");
         setTxt(tvSearchView, getSearchView(Hawk.get(HawkConfig.SEARCH_VIEW, 0)));
-        setTxt(tvDns, OkGoHelper.dnsHttpsList.get(Hawk.get(HawkConfig.DOH_URL, 0)));
+        setTxt(tvDns, getDohName());
         setTxt(tvHomeDefaultShow, Hawk.get(HawkConfig.HOME_DEFAULT_SHOW, false) ? "开启" : "关闭");
         setTxt(R.id.tvBackgroundPlayType, getBgPlayTypeName(Hawk.get(HawkConfig.BACKGROUND_PLAY_TYPE, 0)));
         setTxt(R.id.tvMediaCodec, getMediaCodecSummary());
@@ -900,6 +905,12 @@ public abstract class BaseSettingsFragment extends BaseLazyFragment {
     private String getBgPlayTypeName(int pos) {
         String[] arr = {"关闭", "开启", "画中画"};
         return (pos >= 0 && pos < arr.length) ? arr[pos] : arr[0];
+    }
+
+    private String getDohName() {
+        int pos = Hawk.get(HawkConfig.DOH_URL, 0);
+        if (pos < 0 || pos >= OkGoHelper.dnsHttpsList.size()) pos = 0;
+        return OkGoHelper.dnsHttpsList.get(pos);
     }
 
     private String getMediaCodecSummary() {
@@ -967,9 +978,7 @@ public abstract class BaseSettingsFragment extends BaseLazyFragment {
     private void refreshMoreSourceText() {
         if (tvMoreSource == null) return;
         ArrayList<MoreSourceBean> list = MoreSourceManager.getList();
-        MoreSourceBean cur = MoreSourceManager.find(list, String.valueOf(Hawk.get(HawkConfig.API_URL, "")));
-        String name = cur != null ? cur.getSourceName() : MoreSourceManager.nameFromUrl(String.valueOf(Hawk.get(HawkConfig.API_URL, "")));
-        setTxt(tvMoreSource, list.size() + " 个仓库 · 当前：" + name);
+        setTxt(tvMoreSource, list.size() + " 个仓库");
     }
 
     private void showMoreSourceDialog() {

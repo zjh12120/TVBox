@@ -91,7 +91,9 @@ public class SourceProbeManager {
     }
 
     private static final String TAG = "VoiceBridge";
-    private static final int MAX_CONCURRENT = 2;
+    // First probe results should pop up within ~5s of starting a search, so run a
+    // few probes in parallel and keep per-stage timeouts tight.
+    private static final int MAX_CONCURRENT = 4;
     private static final int MAX_PROBES_PER_GENERATION = 200;
     private static final int MAX_URLS_PER_VIDEO = 2;
     private static final int SNIFF_BYTES = 2048;
@@ -99,8 +101,8 @@ public class SourceProbeManager {
     private static final long FAIL_CACHE_TTL_MS = 75 * 1000L;
     private static final long SOURCE_COOLDOWN_MS = 60 * 1000L;
     private static final int CACHE_MAX = 1000;
-    private static final long DETAIL_TIMEOUT_SECONDS = 6;
-    private static final long PLAY_TIMEOUT_SECONDS = 5;
+    private static final long DETAIL_TIMEOUT_SECONDS = 4;
+    private static final long PLAY_TIMEOUT_SECONDS = 4;
     private static final long NOTIFY_BATCH_MS = 60;
 
     private static final SourceProbeManager INSTANCE = new SourceProbeManager();
@@ -121,8 +123,10 @@ public class SourceProbeManager {
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService pool = Executors.newFixedThreadPool(MAX_CONCURRENT);
-    private final ExecutorService detailExecutor = new ThreadPoolExecutor(
-            2, 2, 30L, TimeUnit.SECONDS, new LinkedBlockingQueue<Runnable>(),
+    // Note: LinkedBlockingQueue is unbounded, so corePoolSize must equal the
+    // desired concurrency (maxPoolSize alone would never create extra threads).
+    private final ThreadPoolExecutor detailPool = new ThreadPoolExecutor(
+            MAX_CONCURRENT, MAX_CONCURRENT, 30L, TimeUnit.SECONDS, new LinkedBlockingQueue<Runnable>(),
             new ThreadFactory() {
                 @Override
                 public Thread newThread(Runnable r) {
@@ -130,9 +134,13 @@ public class SourceProbeManager {
                     t.setDaemon(true);
                     return t;
                 }
-            }) {{
-        allowCoreThreadTimeOut(true);
-    }};
+            });
+    private final ExecutorService detailExecutor = createDetailExecutor();
+
+    private ExecutorService createDetailExecutor() {
+        detailPool.allowCoreThreadTimeOut(true);
+        return detailPool;
+    }
     private final AtomicInteger generation = new AtomicInteger(0);
     private final AtomicInteger submitted = new AtomicInteger(0);
     private final List<Call> runningCalls = new ArrayList<>();
@@ -180,7 +188,7 @@ public class SourceProbeManager {
             .connectTimeout(3, TimeUnit.SECONDS)
             .readTimeout(3, TimeUnit.SECONDS)
             .writeTimeout(3, TimeUnit.SECONDS)
-            .callTimeout(5, TimeUnit.SECONDS)
+            .callTimeout(4, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
             .retryOnConnectionFailure(false)

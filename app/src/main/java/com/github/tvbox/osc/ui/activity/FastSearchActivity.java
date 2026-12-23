@@ -488,7 +488,9 @@ public class FastSearchActivity extends BaseActivity {
         initCheckedSourcesForSearch();
         cancel();
         SourceProbeManager.get().cancelAll(this);
-        SourceProbeManager.get().pauseFor(this, true);
+        // Start probing visible cards while results are still streaming in, so
+        // the first dots settle within ~5s of starting the search.
+        SourceProbeManager.get().pauseFor(this, false);
         searchRunning = true;
         searchFinished = false;
         showLoading();
