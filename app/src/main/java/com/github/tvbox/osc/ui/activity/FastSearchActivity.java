@@ -149,6 +149,11 @@ public class FastSearchActivity extends BaseActivity {
     private volatile boolean searchRunning = false;
     private volatile boolean searchFinished = false;
     private volatile boolean uiActive = false;
+    // Remember the card position the user last focused in each grid so that
+    // coming back from DetailActivity lands on the same card instead of
+    // letting Android fall back to the first focusable (the empty word bar).
+    private int lastGridPos = 0;
+    private int lastFilterPos = 0;
 
     @Override
     protected void onStart() {
@@ -159,6 +164,78 @@ public class FastSearchActivity extends BaseActivity {
         if (!searchRunning) {
             SourceProbeManager.get().pauseFor(this, false);
             probeVisibleCards();
+        }
+        ensureFocusRestored();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) ensureFocusRestored();
+    }
+
+    /**
+     * If nothing visible owns the focus (typical after returning from the
+     * detail page, where the grid child lost focus and Android auto-focused
+     * the empty segmentation bar), put focus back on the last focused card.
+     */
+    private void ensureFocusRestored() {
+        try {
+            getWindow().getDecorView().post(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        if (isFinishing() || isDestroyed()) return;
+                        View cur = getCurrentFocus();
+                        if (cur != null && (isDescendantOf(cur, mGridView)
+                                || isDescendantOf(cur, mGridViewFilter)
+                                || isDescendantOf(cur, mGridViewWord)
+                                || (mGridViewWordFenci.getVisibility() == View.VISIBLE
+                                && isDescendantOf(cur, mGridViewWordFenci)))) {
+                            return;
+                        }
+                        if (isFilterMode && focusGridChild(mGridViewFilter, lastFilterPos)) return;
+                        if (focusGridChild(mGridView, lastGridPos)) return;
+                        if (mGridViewWord.getChildCount() > 0) {
+                            View first = mGridViewWord.getChildAt(0);
+                            if (first != null) first.requestFocus();
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean isDescendantOf(View v, View parent) {
+        View cur = v;
+        while (cur != null) {
+            if (cur == parent) return true;
+            android.view.ViewParent p = cur.getParent();
+            cur = p instanceof View ? (View) p : null;
+        }
+        return false;
+    }
+
+    private static boolean focusGridChild(TvRecyclerView rv, int preferPos) {
+        try {
+            if (rv == null || rv.getVisibility() != View.VISIBLE || rv.getChildCount() == 0) return false;
+            View target = null;
+            for (int i = 0; i < rv.getChildCount(); i++) {
+                View child = rv.getChildAt(i);
+                if (child == null) continue;
+                RecyclerView.ViewHolder vh = rv.getChildViewHolder(child);
+                if (vh != null && vh.getAdapterPosition() == preferPos) {
+                    target = child;
+                    break;
+                }
+            }
+            if (target == null) target = rv.getChildAt(0);
+            if (target == null) return false;
+            return target.requestFocus();
+        } catch (Throwable ignored) {
+            return false;
         }
     }
 
@@ -227,6 +304,7 @@ public class FastSearchActivity extends BaseActivity {
 
             @Override
             public void onItemSelected(TvRecyclerView parent, View itemView, int position) {
+                lastGridPos = position;
                 itemView.animate().scaleX(1.2f).scaleY(1.2f).setDuration(300).setInterpolator(new BounceInterpolator()).start();
             }
 
@@ -259,6 +337,22 @@ public class FastSearchActivity extends BaseActivity {
         mGridViewFilter.setLayoutManager(new V7GridLayoutManager(this.mContext, isBaseOnWidth() ? 4 : 5));
         searchAdapterFilter = new FastSearchAdapter();
         mGridViewFilter.setAdapter(searchAdapterFilter);
+        mGridViewFilter.setOnItemListener(new TvRecyclerView.OnItemListener() {
+            @Override
+            public void onItemPreSelected(TvRecyclerView parent, View itemView, int position) {
+                itemView.animate().scaleX(1.0f).scaleY(1.0f).setDuration(300).setInterpolator(new BounceInterpolator()).start();
+            }
+
+            @Override
+            public void onItemSelected(TvRecyclerView parent, View itemView, int position) {
+                lastFilterPos = position;
+                itemView.animate().scaleX(1.2f).scaleY(1.2f).setDuration(300).setInterpolator(new BounceInterpolator()).start();
+            }
+
+            @Override
+            public void onItemClick(TvRecyclerView parent, View itemView, int position) {
+            }
+        });
         searchAdapterFilter.setOnItemClickListener(new BaseQuickAdapter.OnItemClickListener() {
             @Override
             public void onItemClick(BaseQuickAdapter adapter, View view, int position) {
@@ -289,6 +383,9 @@ public class FastSearchActivity extends BaseActivity {
             }
         });
         searchWordAdapter.setNewData(new ArrayList<>());
+        // Empty segmentation bar must never take focus (it has no visible item,
+        // so DPAD would be swallowed and the page would look frozen).
+        mGridViewWordFenci.setVisibility(View.GONE);
     }
 
     private void initViewModel() {
@@ -473,6 +570,7 @@ public class FastSearchActivity extends BaseActivity {
             if (event.obj != null) {
                 List<String> data = (List<String>) event.obj;
                 searchWordAdapter.setNewData(data);
+                mGridViewWordFenci.setVisibility(data == null || data.isEmpty() ? View.GONE : View.VISIBLE);
             }
         }
     }
@@ -505,6 +603,8 @@ public class FastSearchActivity extends BaseActivity {
         resultVods.clear();
         searchFilterKey = "";
         isFilterMode = false;
+        lastGridPos = 0;
+        lastFilterPos = 0;
         spNames.clear();
         finishedCount = 0;
 
